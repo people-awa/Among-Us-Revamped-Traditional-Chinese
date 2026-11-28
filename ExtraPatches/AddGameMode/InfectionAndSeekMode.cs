@@ -256,7 +256,7 @@ internal static class InfectionMode
         Logger.Info($"[{Tag}] {delay} 秒後分配母體", Tag);
 
         // ★ 改用 SendInGame 提示玩家
-        Logger.SendInGame($"感染與搜尋：遊戲開始！\n{delay} 秒後隨機選出母體。\n感染體會被改成紅色裝扮，且無法使用管道！");
+        Logger.SendInGame($"感染與搜尋：遊戲開始！\n{delay} 秒後隨機選出母體。\n感染體會被改成綠色裝扮，且無法使用管道！");
 
         new LateTask(() =>
         {
@@ -317,14 +317,11 @@ internal static class InfectionMode
         InfectedPlayers.Add(id);
         if (!InfectCount.ContainsKey(id)) InfectCount[id] = 0;
 
+        // ★ 只改顏色為綠色，其他裝扮不動
         try
         {
-            // ★ 感染體裝扮：綠色 + 綠色便籤 + 無帽子 + 無皮膚
-            target.RpcSetColor(2);                          // 2 = Green（綠色）
-            target.RpcSetHat("");                           // 無帽子
-            target.RpcSetVisor("visor_Stickynote_Green");   // 綠色便籤
-            target.RpcSetSkin("");                          // 無皮膚
-            Logger.Info($"[{Tag}] {target.Data.PlayerName} 被感染（裝扮改為綠色 + 綠色便籤）", Tag);
+            target.RpcSetColor(2); // 2 = Green（綠色）
+            Logger.Info($"[{Tag}] {target.Data.PlayerName} 被感染（顏色改為綠色）", Tag);
         }
         catch (Exception e) { Logger.Exception(e, Tag); }
 
@@ -580,7 +577,7 @@ internal static class InfectionMode
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("感染體陣營獲勝！\n");
             sb.AppendLine($"母體：{motherName}");
-            sb.AppendLine($"最佳感染體：{bestInfectorName}（感染了{bestCount} 次）");
+            sb.AppendLine($"最佳感染體：{bestInfectorName}\n（感染了{bestCount} 次）");
 
             if (bestSurvivors.Count > 0)
             {
