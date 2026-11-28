@@ -323,12 +323,15 @@ internal static class SendChatPatch_1
                     break;
                 case 4:
                 {
+                    int colorId = InfectionOptions.InfectColor?.GetInt() ?? 2;
+                    string colorName = InfectionOptions.GetColorName(colorId);
+
                     string infectionInfo =
                         "感染與搜尋：\n\n" +
                         $"母體將在遊戲開始後{(InfectionOptions.AssignDelay.GetInt())}秒出現！\n" +
                         $"倖存者需存活{(InfectionOptions.GameDuration.GetInt())}秒即可獲勝！\n" +
                         $"感染體通過感染所有玩家獲勝！\n" +
-                        $"感染體皮膚為綠色！\n" +
+                        $"感染體顏色為 {colorName}！\n" +
                         $"感染體貼近倖存者即可感染！\n" +
                         $"緊急會議 = 關閉！感染體禁用管道！";
 
@@ -516,12 +519,15 @@ public static class RPCHandlerPatch_1
                             break;
                         case 4:
                         {
+                            int colorId = InfectionOptions.InfectColor?.GetInt() ?? 2;
+                            string colorName = InfectionOptions.GetColorName(colorId);
+
                             string infectionInfo =
                                 "感染與搜尋：\n\n" +
                                 $"母體將在遊戲開始後{(InfectionOptions.AssignDelay.GetInt())}秒出現！\n" +
                                 $"倖存者需存活{(InfectionOptions.GameDuration.GetInt())}秒即可獲勝！\n" +
                                 $"感染體通過感染所有玩家獲勝！\n" +
-                                $"感染體皮膚為綠色！\n" +
+                                $"感染體顏色為 {colorName}！\n" +
                                 $"感染體貼近倖存者即可感染！\n" +
                                 $"緊急會議 = 關閉！感染體禁用管道！";
 
