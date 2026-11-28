@@ -32,7 +32,6 @@ internal static class InfectionMode
 
     internal static bool IsInfectionMode()
     {
-        // ★ 遊戲內優先讀快照
         if (_isInfectionModeSnapshot) return true;
 
         if (Options.Gamemode == null) return false;
@@ -48,6 +47,20 @@ internal static class InfectionMode
     {
         return AmongUsClient.Instance != null
             && AmongUsClient.Instance.GameState == InnerNetClient.GameStates.Started;
+    }
+
+    // ★ 聊天廣播輔助（主機專用）
+    private static void ChatBroadcast(string message)
+    {
+        try
+        {
+            if (PlayerControl.LocalPlayer != null)
+                PlayerControl.LocalPlayer.RpcSendChat(message);
+        }
+        catch (Exception e)
+        {
+            Logger.Warn($"[{Tag}] 聊天廣播失敗：{e.Message}", Tag);
+        }
     }
 
     // ============================================================
@@ -110,7 +123,7 @@ internal static class InfectionMode
         {
             string reporter = __instance?.Data?.PlayerName ?? "未知玩家";
             Logger.Info($"[{Tag}] 已攔截 {reporter} 報告 {target.PlayerName} 的屍體", Tag);
-            Logger.SendInGame($"感染與搜尋 會議已被禁用，{reporter} 無法報告屍體");
+            ChatBroadcast($"感染與搜尋 會議已被禁用，{reporter} 無法報告屍體");
             return false;
         }
 
@@ -118,7 +131,7 @@ internal static class InfectionMode
         {
             string reporter = __instance?.Data?.PlayerName ?? "未知玩家";
             Logger.Info($"[{Tag}] 已攔截 {reporter} 的緊急會議", Tag);
-            Logger.SendInGame($"感染與搜尋 會議已被禁用，{reporter} 無法召開緊急會議");
+            ChatBroadcast($"感染與搜尋 會議已被禁用，{reporter} 無法召開緊急會議");
             return false;
         }
 
@@ -169,7 +182,7 @@ internal static class InfectionMode
         }
 
         _initialized = true;
-        _isInfectionModeSnapshot = true;   // ★ 鎖定為感染模式
+        _isInfectionModeSnapshot = true;
         Logger.Info($"[{Tag}] 模式初始化", Tag);
 
         foreach (var p in PlayerControl.AllPlayerControls)
@@ -180,23 +193,25 @@ internal static class InfectionMode
 
         OnGameStartPatch.PastStartScreen = true;
 
-        int playerCount = PlayerControl.AllPlayerControls
-            .ToArray()
-            .Count(p => p != null && p.Data != null && !p.Data.Disconnected);
+        int playerCount = 0;
+        foreach (var p in PlayerControl.AllPlayerControls)
+        {
+            if (p != null && p.Data != null && !p.Data.Disconnected)
+                playerCount++;
+        }
 
         Logger.Info($"[{Tag}] 當前玩家人數：{playerCount}", Tag);
 
-        if (playerCount < 4)
+        if (playerCount < 2)
         {
-            Logger.Info($"[{Tag}] 玩家人數 {playerCount} < 4，強制結束遊戲", Tag);
+            Logger.Info($"[{Tag}] 玩家人數 {playerCount} < 2，強制結束遊戲", Tag);
 
             try
             {
                 AllowEndGame = true;
                 Utils.HandlingGameEnd = true;
 
-                // ★ 改用 SendInGame（不依賴聊天框）
-                Logger.SendInGame($"感染與搜尋：\n\n玩家人數不足 4人 （當前 {playerCount} 人）\n遊戲強制結束！");
+                ChatBroadcast($"感染與搜尋：\n\n玩家人數不足 （當前 {playerCount} 人）\n遊戲強制結束！");
 
                 new LateTask(() =>
                 {
@@ -249,14 +264,13 @@ internal static class InfectionMode
             );
         }
 
-        // ★ 局內聊天已完全移除，不再呼叫 InGameChat.RequestOpenOnGameStart
-        Logger.Info($"[{Tag}] 局內聊天已停用（本模式不啟用聊天框）", Tag);
-
         float delay = InfectionOptions.AssignDelay.GetInt();
         Logger.Info($"[{Tag}] {delay} 秒後分配母體", Tag);
 
-        // ★ 改用 SendInGame 提示玩家
-        Logger.SendInGame($"感染與搜尋：遊戲開始！\n{delay} 秒後隨機選出母體。\n感染體會被改成綠色裝扮，且無法使用管道！");
+        // ★ 開場提示（聊天框），顯示英文顏色名
+        int colorId = InfectionOptions.InfectColor?.GetInt() ?? 2;
+        string colorName = InfectionOptions.GetColorName(colorId);
+        ChatBroadcast($"感染與搜尋：\n\n遊戲開始！\n{delay} 秒後隨機選出母體。\n感染體顏色為 {colorName}，且無法使用管道！");
 
         new LateTask(() =>
         {
@@ -287,8 +301,7 @@ internal static class InfectionMode
 
             if (players.Count == 0) return;
 
-            var rng = new System.Random();
-            int index = rng.Next(players.Count);
+            int index = UnityEngine.Random.Range(0, players.Count);
             var mother = players[index];
 
             _motherId = mother.Data.PlayerId;
@@ -297,14 +310,13 @@ internal static class InfectionMode
 
             Logger.Info($"[{Tag}] 母體：{mother.Data.PlayerName}（PlayerId={_motherId}）", Tag);
 
-            // ★ 改用 SendInGame
-            Logger.SendInGame("感染與搜尋：\n\n母體已出現！\n倖存者請注意躲避！");
+            ChatBroadcast("感染與搜尋：\n\n母體已出現！\n倖存者請注意躲避！");
         }
         catch (Exception e) { Logger.Exception(e, Tag); }
     }
 
     // ============================================================
-    // 3. 標記玩家為感染者
+    // 3. 標記玩家為感染者（只改顏色）
     // ============================================================
     private static void MakeInfected(PlayerControl target, bool playAnim = false)
     {
@@ -317,14 +329,21 @@ internal static class InfectionMode
         InfectedPlayers.Add(id);
         if (!InfectCount.ContainsKey(id)) InfectCount[id] = 0;
 
-        // ★ 只改顏色為綠色，其他裝扮不動
+        // ★ 只改顏色，使用設定中的顏色值（0–18，18 = Fortegreen）
         try
         {
-            target.RpcSetColor(2); // 2 = Green（綠色）
-            Logger.Info($"[{Tag}] {target.Data.PlayerName} 被感染（顏色改為綠色）", Tag);
+            int colorId = InfectionOptions.InfectColor?.GetInt() ?? 2;
+            if (colorId < 0) colorId = 0;
+            if (colorId > 18) colorId = 18;
+
+            string colorName = InfectionOptions.GetColorName(colorId);
+
+            target.RpcSetColor((byte)colorId);
+            Logger.Info($"[{Tag}] {target.Data.PlayerName} 被感染（顏色改為 {colorName}）", Tag);
         }
         catch (Exception e) { Logger.Exception(e, Tag); }
 
+        // 若玩家在管道內，踢出管道
         try
         {
             if (target.inVent && target.MyPhysics != null)
@@ -350,21 +369,19 @@ internal static class InfectionMode
         }
         catch (Exception e) { Logger.Warn($"[{Tag}] 踢出管道失敗：{e.Message}", Tag); }
 
-        // ★ 本地玩家被感染時，改用 SendInGame 通知
+        // 本地玩家被感染時通知（聊天框）
         try
         {
             if (target == PlayerControl.LocalPlayer)
             {
-                Logger.SendInGame("感染與搜尋：\n\n你被感染了！現在你是感染體，無法使用管道。\n請貼近倖存者傳播感染！");
+                ChatBroadcast("感染與搜尋：\n\n你被感染了！現在你是感染體，無法使用管道。\n請貼近倖存者傳播感染！");
             }
         }
         catch { }
 
         if (InfectionOptions.ShowInfectedHint.GetBool())
         {
-            // ★ 改用 SendInGame
-            try { Logger.SendInGame($"{target.Data.PlayerName} 已被感染"); }
-            catch { }
+            ChatBroadcast($"{target.Data.PlayerName} 已被感染");
         }
     }
 
@@ -505,8 +522,7 @@ internal static class InfectionMode
 
                 MakeInfected(nearest, playAnim: true);
 
-                // ★ 改用 SendInGame
-                Logger.SendInGame($"感染與搜尋：\n\n {nearest.Data.PlayerName} 被 {infector.Data.PlayerName} 感染了！");
+                ChatBroadcast($"感染與搜尋：\n\n {nearest.Data.PlayerName} 被 {infector.Data.PlayerName} 感染了！");
             }
         }
         else
@@ -591,9 +607,7 @@ internal static class InfectionMode
             try
             {
                 Utils.HandlingGameEnd = true;
-
-                // ★ 用 SendInGame 顯示結束提示（不依賴聊天）
-                Logger.SendInGame(message);
+                ChatBroadcast(message);
 
                 NormalGameEndChecker.LastWinReason = message;
                 NormalGameEndChecker.canUpdateWinnerText = false;
@@ -636,9 +650,7 @@ internal static class InfectionMode
             try
             {
                 Utils.HandlingGameEnd = true;
-
-                // ★ 用 SendInGame 顯示結束提示
-                Logger.SendInGame(message);
+                ChatBroadcast(message);
 
                 NormalGameEndChecker.LastWinReason = message;
                 NormalGameEndChecker.canUpdateWinnerText = false;
@@ -726,7 +738,6 @@ internal static class InfectionMode
 
     // ============================================================
     // 9. 清理狀態
-    //    （ShowButtons 清理交給 AddGameMode/EndGamePatches.cs 統一處理）
     // ============================================================
     [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameJoined))]
     [HarmonyPostfix]
